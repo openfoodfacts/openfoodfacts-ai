@@ -1,4 +1,5 @@
 from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -12,11 +13,12 @@ class IngredientList(BaseModel):
         "include the actual list of ingredients. Allergen mentions should be included "
         "in the ingredient list only if they are present just after the ingredient list, "
         "and not in a separate allergen statement. Do *NOT* reconstruct missing parts of "
-        "the ingredient list if it is truncated or occluded on the image, just return the "
-        "visible part of the ingredient list.",
+        "the ingredient list if it cannot be read entirely because of truncation,  "
+        "occlusion or glare, just return the readable part of the ingredient list.",
     )
-    truncated: bool = Field(
-        description="Whether the ingredient list is truncated or occluded on the image",
+    not_fully_readable: bool = Field(
+        description="Whether the ingredient list is not fully readable due to truncation, "
+        "occlusion or glare.",
     )
 
 
@@ -104,8 +106,9 @@ class NutritionInfo(BaseModel):
         "serving, and for the product 'as sold' or for the prepared product (ex: instant coffee). "
         "Each combination is one input set. Extract all nutrition input sets from the image.",
     )
-    truncated: bool = Field(
-        description="Whether the nutrition information is truncated or occluded on the image",
+    not_fully_readable: bool = Field(
+        description="Whether the nutrition information is not fully readable due to truncation, "
+        "occlusion or glare.",
     )
 
 
@@ -131,14 +134,15 @@ class LabelInfo(BaseModel):
 
 class ProductNameInfo(BaseModel):
     name: str = Field(
-        description="A name for this product for the language specified in the `lang` field."
+        description="A name for this product for the language specified in the `lang` field. It should "
+        "not contain the brand name."
     )
     lang: str = Field(
         description="Language (ISO 639-1 code) associated with the product name"
     )
 
 
-class ProductInfoExtractionResponseModel(BaseModel):
+class BaseProductInfoExtraction(BaseModel):
     product_names: list[ProductNameInfo] = Field(
         description="Name of the product in each language present on the packaging. "
         "The product name can be either extracted from the image, or generated if "
@@ -151,10 +155,12 @@ class ProductInfoExtractionResponseModel(BaseModel):
         "is written. If it cannot be determined, return null.",
     )
     brands: list[str] = Field(
-        description="List of brands of the product. If no brand is present, return an empty list. Examples: 'Coca-Cola', 'Pepsi', 'Bjorg', 'Alpro'",
+        description="List of brands of the product. If no brand is present, return an empty list. "
+        "Examples: 'Coca-Cola', 'Pepsi', 'Bjorg', 'Alpro'",
     )
     ingredients: list[IngredientList] = Field(
-        description="List of ingredient lists in different languages. If no ingredient list is present, return an empty list.",
+        description="List of ingredient lists in different languages. If no ingredient list is "
+        "present, return an empty list.",
     )
     labels: list[LabelInfo] = Field(
         description="List of labels present on the packaging. By label, we mean a specific "
@@ -162,13 +168,22 @@ class ProductInfoExtractionResponseModel(BaseModel):
         "Label Rouge, PGI, USDA Organic,...).  The label can be a logo, or just text. If no label "
         "is present, return an empty list. The list of possible allergens should *NOT* be included in this field.",
     )
+    quantity: list[QuantityInfo] = Field(
+        description="Quantity information of the product. The quantity can be given in several units "
+        "(ex: oz and ml), returns all quantity referenced. If not present, return an empty list.",
+    )
+    comment: str | None = Field(
+        description="A free-text form, for any additional comment about the extraction, such as missing "
+        "information or uncertainties.",
+    )
+
+
+class BeautyProductInfoExtraction(BaseProductInfoExtraction):
+    pass
+
+
+class FoodProductInfoExtractionResponseModel(BaseProductInfoExtraction):
     nutrition: NutritionInfo | None = Field(
         description="Nutrition information displayed on the image. If the information is not present, return null. "
         "If the information is partially present, only return the information visible on the image.",
-    )
-    quantity: QuantityInfo | None = Field(
-        description="Quantity information of the product. If not present, return null.",
-    )
-    comment: str | None = Field(
-        description="A free-text form, for any additional comment about the extraction, such as missing information or uncertainties.",
     )
